@@ -2858,8 +2858,10 @@ static int tegra_xhci_bus_suspend(struct usb_hcd *hcd)
 
 	WARN_ON(tegra->ss_pwr_gated && tegra->host_pwr_gated);
 
-	/* save xhci spec ctx. Already done by xhci_suspend */
-	err = xhci_suspend(tegra->xhci);
+	/* Keep wake enabled if either root hub requested it. */
+	err = xhci_suspend(xhci,
+			xhci->main_hcd->self.root_hub->do_remote_wakeup ||
+			xhci->shared_hcd->self.root_hub->do_remote_wakeup);
 	if (err) {
 		xhci_err(xhci, "%s: xhci_suspend failed %d\n", __func__, err);
 		goto xhci_suspend_failed;

@@ -515,7 +515,9 @@ static int tegra_i2c_init(struct tegra_i2c_dev *i2c_dev)
 	int err = 0;
 	u32 clk_divisor = 0;
 
-	tegra_i2c_clock_enable(i2c_dev);
+	err = tegra_i2c_clock_enable(i2c_dev);
+	if (err < 0)
+		return err;
 
 	tegra_periph_reset_assert(i2c_dev->div_clk);
 	udelay(2);
@@ -1029,7 +1031,9 @@ static int tegra_i2c_xfer(struct i2c_adapter *adap, struct i2c_msg msgs[],
 	i2c_dev->msgs_num = num;
 
 	pm_runtime_get_sync(&adap->dev);
-	tegra_i2c_clock_enable(i2c_dev);
+	ret = tegra_i2c_clock_enable(i2c_dev);
+	if (ret < 0)
+		goto out_pm_put;
 
 	for (i = 0; i < num; i++) {
 		enum msg_end_type end_type = MSG_END_STOP;
@@ -1065,12 +1069,12 @@ static int tegra_i2c_xfer(struct i2c_adapter *adap, struct i2c_msg msgs[],
 	}
 
 	tegra_i2c_clock_disable(i2c_dev);
+out_pm_put:
 	pm_runtime_put(&adap->dev);
-
-	rt_mutex_unlock(&i2c_dev->dev_lock);
 
 	i2c_dev->msgs = NULL;
 	i2c_dev->msgs_num = 0;
+	rt_mutex_unlock(&i2c_dev->dev_lock);
 
 	return ret ?: i;
 }
