@@ -1334,6 +1334,10 @@ tegra_xhci_padctl_enable_usb_vbus(struct tegra_xhci_hcd *tegra)
 	u32 reg;
 	unsigned long flags;
 
+	/* USB2_P1 ownership alone does not imply control of VBUS_EN1. */
+	if (tegra->bdata->vbus_en1_unused)
+		return;
+
 	spin_lock_irqsave(&tegra->lock, flags);
 
 	/* WAR: need to disable VBUS_ENABLE1_OC_MAP before enable VBUS */
@@ -1660,6 +1664,9 @@ tegra_xhci_padctl_portmap_and_caps(struct tegra_xhci_hcd *tegra)
 
 	reg = readl(tegra->padctl_base + OC_DET_0);
 	reg &= ~(OC_DET_VBUS_ENABLE0_OC_MAP | OC_DET_VBUS_ENABLE1_OC_MAP);
+	/* Mask any PAD1 interrupt left enabled at boot or LP0 exit. */
+	if (tegra->bdata->vbus_en1_unused)
+		reg &= ~OC_DETECTED_INTERRUPT_ENABLE_VBUSPAD1;
 	writel(reg, tegra->padctl_base + OC_DET_0);
 
 	/* check if over current seen. Clear if present */
@@ -2674,7 +2681,9 @@ static irqreturn_t tegra_xhci_padctl_irq(int irq, void *ptrdev)
 	/* Check the intr cause. Could be  USB2 or HSIC or SS wake events */
 	elpg_program0 = readl(tegra->padctl_base + ELPG_PROGRAM_0);
 	oc_det = readl(tegra->padctl_base + OC_DET_0);
-	if (oc_det & OC_DETECTED_VBUS_PAD1) {
+	/* A stale PAD1 latch must not consume a USB wake event. */
+	if (!tegra->bdata->vbus_en1_unused &&
+	    (oc_det & OC_DETECTED_VBUS_PAD1)) {
 
 		xhci_dbg(xhci, "%s: OC_DET_0 0x%x\n", __func__, oc_det);
 		/* Clear OC_DETECTED_VBUS_PAD1 bit */
@@ -3339,6 +3348,7 @@ static int tegra_xhci_probe(struct platform_device *pdev)
 		return -ENOMEM;
 	}
 	tegra->pdev = pdev;
+	spin_lock_init(&tegra->lock);
 
 	ret = tegra_xhci_request_mem_region(pdev, "padctl",
 			&tegra->padctl_base);
@@ -3505,7 +3515,6 @@ static int tegra_xhci_probe(struct platform_device *pdev)
 
 	device_init_wakeup(&hcd->self.root_hub->dev, 1);
 	device_init_wakeup(&xhci->shared_hcd->self.root_hub->dev, 1);
-	spin_lock_init(&tegra->lock);
 	mutex_init(&tegra->sync_lock);
 	mutex_init(&tegra->mbox_lock);
 

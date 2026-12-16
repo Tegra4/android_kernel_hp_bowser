@@ -57,6 +57,7 @@ struct tegra_xusb_board_data {
 	 */
 	u8	ss_portmap;
 	u8	ulpicap;
+	bool	vbus_en1_unused; /* VBUS_EN1/OC pad is not wired to XUSB */
 	void (*set_vbus_en1_tristate)(bool on);
 	struct tegra_xusb_utmi_config utmi[XUSB_UTMI_COUNT];
 };
